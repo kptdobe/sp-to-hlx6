@@ -1,0 +1,32 @@
+{
+  "name": "sp-to-hlx6",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Migrates helix content bus content (SharePoint/Google Drive projects) to hlx6 source bus projects",
+  "bin": {
+    "sp-to-hlx6": "bin/sp-to-hlx6.js"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "test": "node --test 'test/**/*.test.js'"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@adobe/helix-html-pipeline": "6.33.12",
+    "@adobe/helix-shared-process-queue": "3.1.9",
+    "@aws-sdk/client-s3": "3.1144.0",
+    "@aws-sdk/client-sts": "3.1144.0",
+    "@aws-sdk/credential-providers": "3.1144.0",
+    "@smithy/node-http-handler": "4.12.1",
+    "hast-util-to-html": "9.0.6",
+    "unist-util-visit": "5.2.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.11.0",
+    "globals": "17.13.0"
+  }
+}
