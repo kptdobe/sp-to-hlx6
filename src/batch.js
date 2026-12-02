@@ -22,7 +22,7 @@ function sharedTokenProvider(provider = getApiToken) {
 export const CSV_COLUMNS = [
   'name', 'result', 'error', 'source', 'sourceContentBusId', 'destination', 'destinationContentBusId',
   'previewUrl', 'sourceObjects', 'sourceBytes', 'pages', 'sheets', 'assets', 'assetsByType',
-  'images', 'imagesCopied', 'snapshots', 'snapshotObjects', 'folders', 'excluded', 'excludedByReason',
+  'images', 'imagesCopied', 'folders', 'excluded', 'excludedByReason',
   'conversionErrors', 'writeFailures', 'mediaFailures', 'startedAt', 'durationSeconds',
 ];
 
@@ -49,7 +49,6 @@ export async function siteStats(dir, report) {
     const ext = extname(o.path).slice(1);
     assetsByType[ext] = (assetsByType[ext] || 0) + 1;
   });
-  const snapshotObjects = plan.objects.filter((o) => o.action === 'snapshot');
   return {
     sourceObjects: manifest.entries.length,
     sourceBytes: manifest.entries.reduce((sum, e) => sum + (e.size || 0), 0),
@@ -59,8 +58,6 @@ export async function siteStats(dir, report) {
     assetsByType,
     images: convert.media?.distinct ?? 0,
     imagesCopied: report?.media?.copy?.copied?.length ?? 0,
-    snapshots: new Set(snapshotObjects.map((o) => o.path.split('/')[2])).size,
-    snapshotObjects: snapshotObjects.length,
     folders: report?.folderMarkers ?? 0,
     excluded: convert.excluded?.length ?? 0,
     excludedByReason: convert.excludedByReason,
@@ -156,7 +153,7 @@ export async function runBatch({
     await save();
     done += 1;
     const s = state.sites[site.name];
-    log(`[${done}/${todo.length}] ${site.name}: ${s.result}${s.error ? ` (${s.error})` : ''} pages=${s.pages ?? '-'} sheets=${s.sheets ?? '-'} assets=${s.assets ?? '-'} images=${s.images ?? '-'} snapshots=${s.snapshots ?? '-'} ${s.durationSeconds}s`);
+    log(`[${done}/${todo.length}] ${site.name}: ${s.result}${s.error ? ` (${s.error})` : ''} pages=${s.pages ?? '-'} sheets=${s.sheets ?? '-'} assets=${s.assets ?? '-'} images=${s.images ?? '-'} ${s.durationSeconds}s`);
   }, concurrency);
   clearInterval(heartbeat);
   await save();

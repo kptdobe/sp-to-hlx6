@@ -11,10 +11,11 @@ Adapted from `da-hlx6-migration` (auth, storage, scope and ULID helpers).
    - `.md` files become hlx6 source HTML (`<body><header></header><main>…</main><footer></footer></body>`). The converter runs the helix-html-pipeline steps up to block creation, so tables become `div.block` structures and `metadata` / `section-metadata` stay as blocks.
    - `.json` files are kept 1:1.
    - Other hlx6-supported types (`pdf`, `svg`, `png`, `mp4`, …) are copied 1:1.
-   - `/.snapshots/**` (snapshot manifests and resources) is copied as-is, without conversion, to the **target content bus** (`helix-content-bus/<target cbid>/preview/.snapshots/`), because hlx6 reads snapshots from there. Images referenced by snapshot pages are copied too.
-   - The report lists excluded files (`/.helix/*`, `/helix-env.json`, unsupported extensions, path collisions), conversion errors, referenced `./media_*` images and external images.
+   - `/.snapshots/**` (snapshot manifests and resources) is excluded. Images referenced only by snapshots are not migrated.
+   - The report lists excluded files (`/.snapshots/**`, `/.helix/*`, `/helix-env.json`, unsupported extensions, path collisions), conversion errors, referenced `./media_*` images and external images.
 3. **upload**: writes `plan.json` objects to `s3://helix-source-bus/<org>/<site>/` with hlx6 metadata (`doc-id`, `last-modified-by`, `uncompressed-length`, `doc-last-modified`, and provenance fields). It also adds `.props` folder markers. HTML and JSON are gzip-encoded; binaries are not.
    - Upload is a dry-run unless you pass `-x`. It refuses to write into a nonempty target without `--overwrite`, and it keeps existing `doc-id`s when overwriting.
+   - Plans containing snapshots must be regenerated with `convert` before uploading.
    - Referenced `media_*` images missing from the target are copied inside the media bucket with a server-side `CopyObject` (metadata kept), from `helix-media-bus/<source cbid>/<hash>` to `helix-media-bus/<target cbid>/<hash>`. There is no size limit. Names are content hashes, so references stay valid.
 
 ## Target site
@@ -31,9 +32,9 @@ Adapted from `da-hlx6-migration` (auth, storage, scope and ULID helpers).
 The source content bus ID is **never written**: the scope refuses a target with the same content bus ID, and any write under `<source cbid>/` in any bucket. Writes are only allowed to:
 
 - `helix-source-bus/<org>/<site>/`, using the scoped migration role;
-- `helix-media-bus/<target cbid>/` and `helix-content-bus/<target cbid>/preview/.snapshots/`, using operator credentials.
+- `helix-media-bus/<target cbid>/`, using operator credentials.
 
-When the target site does not exist yet, the script checks, before creating it, that its future content bus ID is different from the source ID and **unused**: nothing in `helix-content-bus/<target cbid>/` or `helix-media-bus/<target cbid>/`, and nothing in `helix-source-bus/<org>/<site>/`. It also stops before any write if the created site ends up with a different content bus ID. Reruns against an existing site need `--overwrite` to overwrite documents or snapshots.
+When the target site does not exist yet, the script checks, before creating it, that its future content bus ID is different from the source ID and **unused**: nothing in `helix-content-bus/<target cbid>/` or `helix-media-bus/<target cbid>/`, and nothing in `helix-source-bus/<org>/<site>/`. It also stops before any write if the created site ends up with a different content bus ID. Reruns against an existing site need `--overwrite` to overwrite documents.
 
 ## Auth
 

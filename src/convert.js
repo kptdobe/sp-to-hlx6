@@ -34,7 +34,7 @@ export function extname(webPath) {
 /**
  * Decides how one content bus entry maps to the hlx6 source bus.
  * @param {{path: string}} entry
- * @returns {{action: 'convert'|'copy'|'snapshot', target: string, contentType: string, gzip: boolean}
+ * @returns {{action: 'convert'|'copy', target: string, contentType: string, gzip: boolean}
  *   | {action: 'exclude', reason: string}}
  */
 export function mapEntry(entry) {
@@ -42,14 +42,8 @@ export function mapEntry(entry) {
   if (entry.path.startsWith('/.helix/') || entry.path === '/helix-env.json') {
     return { action: 'exclude', reason: 'helix-system-file' };
   }
-  // Snapshots stay in the content bus in hlx6: copied as-is to the target content bus.
   if (entry.path.startsWith('/.snapshots/')) {
-    return {
-      action: 'snapshot',
-      target: entry.path,
-      contentType: entry.contentType || 'application/octet-stream',
-      gzip: entry.contentEncoding === 'gzip',
-    };
+    return { action: 'exclude', reason: 'snapshot' };
   }
   const ext = extname(entry.path);
   if (ext === '.md') {
@@ -121,13 +115,6 @@ export async function convertDump({ dir, concurrency = 16, log = console.log }) 
         });
         images.external.forEach((url) => externalImages.push({ path: mapping.target, url }));
         body = Buffer.from(html, 'utf8');
-      } else if (mapping.action === 'snapshot') {
-        if (extname(entry.path) === '.md') {
-          for (const [name] of body.toString('utf8').matchAll(/media_[0-9a-f]+\.[a-z0-9]+/gi)) {
-            if (!mediaRefs.has(name)) mediaRefs.set(name, []);
-            mediaRefs.get(name).push(entry.path);
-          }
-        }
       } else if (extname(entry.path) === '.json') {
         JSON.parse(body.toString('utf8'));
       }

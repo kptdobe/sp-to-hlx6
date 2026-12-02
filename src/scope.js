@@ -45,8 +45,6 @@ export function createScope({
     write: Object.freeze([
       { bucket: SOURCE_BUS, prefix: `${org}/${site}/` },
       { bucket: MEDIA_BUS, prefix: `${targetContentBusId}/` },
-      // Snapshots stay in the content bus in hlx6; only the target snapshots folder is writable.
-      { bucket: CONTENT_BUS, prefix: `${targetContentBusId}/${PARTITION}/.snapshots/` },
     ]),
   });
 }

@@ -3,9 +3,7 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import processQueue from '@adobe/helix-shared-process-queue';
 import { headObject, listAll, putObject } from './storage.js';
-import {
-  CONTENT_BUS, MEDIA_BUS, PARTITION, SOURCE_BUS,
-} from './scope.js';
+import { MEDIA_BUS, SOURCE_BUS } from './scope.js';
 import { deterministicUlid } from './ulid.js';
 import { localFile, readJson, writeJson } from './download.js';
 import { PLAN, REPORT } from './convert.js';
@@ -99,7 +97,6 @@ async function checkMedia(client, scope, dir, log) {
  * @param {object} opts.readClient S3 client used to inspect the target (listing, heads)
  * @param {object} [opts.writeClient] scoped migration client; required with `execute`
  * @param {object} [opts.operatorClient] operator client copying media into the target media bus folder
- *   and writing snapshots into the target content bus folder
  * @param {object} opts.scope from createScope
  * @param {string} opts.dir dump directory (with plan.json and converted/)
  * @param {boolean} [opts.execute]
@@ -116,11 +113,12 @@ export async function uploadDump({
   if (plan.contentBusId !== scope.sourceContentBusId) {
     throw new Error(`Plan is for content bus ${plan.contentBusId}, not ${scope.sourceContentBusId}`);
   }
+  if (plan.objects.some((object) => object.action === 'snapshot' || object.path.startsWith('/.snapshots/'))) {
+    throw new Error('Plan contains snapshots, which are no longer imported; rerun convert before uploading');
+  }
   if (execute && !writeClient) throw new Error('Execution requires a write client');
   const prefix = scope.write[0].prefix;
-  const snapshotPrefix = `${scope.targetContentBusId}/${PARTITION}`;
-  const snapshots = plan.objects.filter((object) => object.action === 'snapshot');
-  const documents = plan.objects.filter((object) => object.action !== 'snapshot');
+  const documents = plan.objects;
   if (execute && !operatorClient) throw new Error('Execution requires an operator client');
   const startedAt = new Date().toISOString();
 
@@ -140,18 +138,6 @@ export async function uploadDump({
     .filter((folder) => !existingSet.has(`${folder}/.props`));
   const overwrites = documents.filter((object) => existingSet.has(object.path)).map((o) => o.path);
   log(`Plan: ${documents.length} documents (${overwrites.length} overwrite existing target objects) + ${folders.length} folder markers`);
-  let existingSnapshots = [];
-  if (snapshots.length) {
-    existingSnapshots = (await listAll(readClient, CONTENT_BUS, `${snapshotPrefix}/.snapshots/`))
-      .map(({ key }) => key.slice(snapshotPrefix.length));
-    const snapshotOverwrites = snapshots.filter((o) => existingSnapshots.includes(o.path)).length;
-    log(`Plan: ${snapshots.length} snapshot objects -> s3://${CONTENT_BUS}/${snapshotPrefix}/.snapshots/ (${existingSnapshots.length} already there, ${snapshotOverwrites} overwritten)`);
-    if (snapshotOverwrites && !overwrite) {
-      const message = `Target snapshots exist (${snapshotOverwrites} would be overwritten); use --overwrite`;
-      if (execute) throw new Error(message);
-      log(`WARNING: ${message}`);
-    }
-  }
   const media = checkMediaBus
     ? await checkMedia(readClient, scope, dir, log)
     : { checked: 0, missing: [], skipped: 'disabled' };
@@ -198,23 +184,6 @@ export async function uploadDump({
         log(`Uploaded ${done}/${documents.length} (${failures.length} failed)`);
       }
     }, concurrency);
-    await processQueue([...snapshots], async (object) => {
-      try {
-        const body = await fs.readFile(localFile(path.join(dir, 'converted'), object.path));
-        await putObject(operatorClient, scope, {
-          Bucket: CONTENT_BUS,
-          Key: `${snapshotPrefix}${object.path}`,
-          Body: object.gzip ? gzipSync(body) : body,
-          ContentType: object.contentType,
-          ...(object.gzip && { ContentEncoding: 'gzip' }),
-          Metadata: object.metadata,
-        });
-        written.push(`content-bus:${object.path}`);
-      } catch (error) {
-        failures.push({ path: object.path, error: error.message });
-      }
-    }, concurrency);
-    if (snapshots.length) log(`Snapshots: ${snapshots.length} objects written to the target content bus`);
     await processQueue([...folders], async (folder) => {
       const body = Buffer.from('{}');
       try {
@@ -244,7 +213,6 @@ export async function uploadDump({
     },
     targetObjectsBefore: existing.length,
     planned: documents.length,
-    snapshots: { planned: snapshots.length, existing: existingSnapshots.length },
     folderMarkers: folders.length,
     overwrites,
     written: written.length,
